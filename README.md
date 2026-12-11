@@ -37,6 +37,10 @@ Sample output:
 Extracted 2 invoice(s), 0 failed -> invoices.xlsx
 ```
 
+Add `--currency` to display tax, totals, unit prices and line amounts in rupees
+with two decimal places (for example, `₹4,720.00`). The underlying amounts stay
+numeric and can be used in Excel formulas.
+
 ## Running tests
 
 ```bash
@@ -51,7 +55,6 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and 
 
 1. Add `--recursive` flag to scan nested year/month folders for PDFs.
 2. Add optional `pytesseract` OCR fallback when a PDF page yields empty text.
-3. Support `--currency` formatting in the Excel output cells (`₹#,##0.00`).
 
 ## Roadmap
 

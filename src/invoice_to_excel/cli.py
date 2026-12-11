@@ -18,6 +18,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input_dir", help="Folder containing PDF invoices.")
     parser.add_argument("--output", "-o", default="invoices.xlsx", help="Output .xlsx path (default: invoices.xlsx).")
     parser.add_argument("--report", "-r", help="Optional JSON path to save extraction failure details.")
+    parser.add_argument("--currency", action="store_true", help="Display monetary amounts in Excel with the rupee symbol and two decimal places.")
     return parser
 
 
@@ -32,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
 
     invoices, errors = process_folder(input_dir)
     out_path = Path(args.output)
-    write_excel(invoices, errors, out_path)
+    write_excel(invoices, errors, out_path, currency=args.currency)
 
     if args.report:
         report_path = Path(args.report)

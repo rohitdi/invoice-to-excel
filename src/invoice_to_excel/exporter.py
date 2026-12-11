@@ -25,6 +25,8 @@ def write_excel(
     invoices: list[InvoiceData],
     errors: list[ExtractionError],
     output_path: Path,
+    *,
+    currency: bool = False,
 ) -> None:
     """Write Invoices, Line Items, and Errors sheets to an .xlsx workbook."""
     wb = Workbook()
@@ -60,6 +62,13 @@ def write_excel(
             ])
     _style_header(ws_items)
     _autosize(ws_items)
+
+    if currency:
+        # Tax and total on invoices; unit price and amount on line items.
+        for sheet, first_col in ((ws_inv, 7), (ws_items, 5)):
+            for row in sheet.iter_rows(min_row=2, min_col=first_col, max_col=first_col + 1):
+                for cell in row:
+                    cell.number_format = "₹#,##0.00"
 
     ws_err = wb.create_sheet("Errors")
     ws_err.append(["File", "Reason"])
