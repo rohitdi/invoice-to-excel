@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import pytest
 from openpyxl import load_workbook
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -129,3 +130,24 @@ def test_examples_sample_pdfs_parse_cleanly():
     assert len(invoices) >= 2
     assert invoices[0].gstin == "29ABCDE1234F1Z5"
     assert invoices[0].total == 4720.0
+
+
+@pytest.mark.parametrize("options, expected_format", [([], "General"), (["--currency"], "₹#,##0.00")])
+def test_cli_currency_format_on_monetary_cells(tmp_path, options, expected_format):
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    output = tmp_path / "invoices.xlsx"
+    assert main([str(examples), "--output", str(output), *options]) == 0
+
+    wb = load_workbook(output)
+    for sheet, columns in [("Invoices", ("G", "H")), ("Line Items", ("E", "F"))]:
+        for column in columns:
+            header, *cells = wb[sheet][column]
+            assert header.number_format == "General"
+            assert cells
+            for cell in cells:
+                assert cell.data_type == "n"
+                assert cell.number_format == expected_format
+    assert wb["Invoices"]["H2"].value == 4720
+    assert wb["Invoices"]["F2"].number_format == "General"
+    assert wb["Line Items"]["D2"].number_format == "General"
+    wb.close()
