@@ -149,7 +149,7 @@ def parse_invoice_text(text: str, file_name: str) -> InvoiceData:
     )
 
 
-def process_folder(input_dir: Path) -> tuple[list[InvoiceData], list[ExtractionError]]:
+def process_folder(input_dir: Path, *, recursive: bool = False) -> tuple[list[InvoiceData], list[ExtractionError]]:
     """Scan a directory for PDF invoices and return `(invoices, errors)`."""
     if not input_dir.is_dir():
         raise FileNotFoundError(f"Input directory not found: {input_dir}")
@@ -157,11 +157,15 @@ def process_folder(input_dir: Path) -> tuple[list[InvoiceData], list[ExtractionE
     invoices: list[InvoiceData] = []
     errors: list[ExtractionError] = []
 
-    for pdf_path in sorted(input_dir.glob("*.pdf")):
+    pattern = "**/*.pdf" if recursive else "*.pdf"
+    for pdf_path in sorted(input_dir.glob(pattern)):
+        if pdf_path.is_dir():
+            continue
+        file_name = pdf_path.relative_to(input_dir).as_posix()
         try:
             text = extract_text_from_pdf(pdf_path)
-            invoices.append(parse_invoice_text(text, pdf_path.name))
+            invoices.append(parse_invoice_text(text, file_name))
         except Exception as exc:
-            errors.append(ExtractionError(file_name=pdf_path.name, reason=str(exc)))
+            errors.append(ExtractionError(file_name=file_name, reason=str(exc)))
 
     return invoices, errors

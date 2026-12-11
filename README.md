@@ -31,6 +31,10 @@ Run on the included sample PDFs:
 invoice-to-excel examples --output invoices.xlsx --report errors.json
 ```
 
+For archives organized by year and month, pass `--recursive` to include PDFs
+in subfolders. The workbook and error report identify each PDF by its path
+relative to the input folder.
+
 Sample output:
 
 ```text
