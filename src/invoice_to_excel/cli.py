@@ -18,6 +18,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input_dir", help="Folder containing PDF invoices.")
     parser.add_argument("--output", "-o", default="invoices.xlsx", help="Output .xlsx path (default: invoices.xlsx).")
     parser.add_argument("--report", "-r", help="Optional JSON path to save extraction failure details.")
+    parser.add_argument("--ocr", action="store_true", help="Use local Tesseract on pages without embedded text.")
     return parser
 
 
@@ -30,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: Input directory not found: {input_dir}", file=sys.stderr)
         return 2
 
-    invoices, errors = process_folder(input_dir)
+    invoices, errors = process_folder(input_dir, ocr=args.ocr)
     out_path = Path(args.output)
     write_excel(invoices, errors, out_path)
 

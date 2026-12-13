@@ -1,5 +1,6 @@
 """PDF text extraction and regex-based invoice parser."""
 
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
@@ -65,10 +66,51 @@ def _to_float(raw: str) -> float:
     return float(raw.replace(",", "").strip())
 
 
-def extract_text_from_pdf(pdf_path: Path) -> str:
-    """Read all text pages from a PDF file."""
+def _ocr_page(pdf_path: Path, index: int) -> str:
+    page_number = index + 1
+    try:
+        import pypdfium2
+        import pytesseract
+    except ImportError as exc:
+        raise RuntimeError(
+            f'OCR dependencies unavailable on page {page_number}. From this checkout, run pip install -e ".[ocr]".'
+        ) from exc
+
+    try:
+        with pypdfium2.PdfDocument(pdf_path) as document, closing(document[index]) as page:
+            # Aim for 200 DPI while limiting unusually large PDF pages to 2,400 pixels per edge.
+            size = page.get_size()
+            if min(size) <= 0:
+                raise ValueError("Page dimensions must be positive.")
+            scale = min(200 / 72, 2400 / max(size))
+            with closing(page.render(scale=scale, grayscale=True)) as bitmap, closing(bitmap.to_pil()) as image:
+                # Keep tabular amounts on their source lines for the invoice parser.
+                return pytesseract.image_to_string(
+                    image, lang="eng", config="--psm 4 -c preserve_interword_spaces=1", timeout=15
+                )
+    except pytesseract.TesseractNotFoundError as exc:
+        raise RuntimeError(
+            f"OCR failed on page {page_number}: install Tesseract and put the executable on PATH."
+        ) from exc
+    except pytesseract.TesseractError as exc:
+        raise RuntimeError(
+            f"OCR failed on page {page_number}: check the Tesseract installation and English trained data. {exc}"
+        ) from exc
+    except (OSError, RuntimeError, ValueError, pypdfium2.PdfiumError) as exc:
+        raise RuntimeError(f"OCR failed on page {page_number}: {exc}") from exc
+
+
+def extract_text_from_pdf(pdf_path: Path, *, ocr: bool = False) -> str:
+    """Read each page in order, using OCR for empty text only when enabled."""
     reader = PdfReader(str(pdf_path))
-    pages = [page.extract_text() or "" for page in reader.pages]
+    pages = []
+    for index, page in enumerate(reader.pages):
+        text = page.extract_text() or ""
+        if ocr and not text.strip():
+            text = _ocr_page(pdf_path, index)
+            if not text.strip():
+                raise ValueError(f"OCR returned no text on page {index + 1}. Check the scan or remove intentional blank pages.")
+        pages.append(text)
     return "\n".join(pages).strip()
 
 
@@ -149,7 +191,7 @@ def parse_invoice_text(text: str, file_name: str) -> InvoiceData:
     )
 
 
-def process_folder(input_dir: Path) -> tuple[list[InvoiceData], list[ExtractionError]]:
+def process_folder(input_dir: Path, *, ocr: bool = False) -> tuple[list[InvoiceData], list[ExtractionError]]:
     """Scan a directory for PDF invoices and return `(invoices, errors)`."""
     if not input_dir.is_dir():
         raise FileNotFoundError(f"Input directory not found: {input_dir}")
@@ -159,7 +201,9 @@ def process_folder(input_dir: Path) -> tuple[list[InvoiceData], list[ExtractionE
 
     for pdf_path in sorted(input_dir.glob("*.pdf")):
         try:
-            text = extract_text_from_pdf(pdf_path)
+            text = extract_text_from_pdf(pdf_path, ocr=ocr)
+            if ocr and not text:
+                raise ValueError("PDF contains no extractable text after OCR.")
             invoices.append(parse_invoice_text(text, pdf_path.name))
         except Exception as exc:
             errors.append(ExtractionError(file_name=pdf_path.name, reason=str(exc)))
