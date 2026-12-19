@@ -16,6 +16,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Extract PDF invoices from a folder into a single Excel workbook.",
     )
     parser.add_argument("input_dir", help="Folder containing PDF invoices.")
+    parser.add_argument("--recursive", action="store_true", help="Include PDFs in subfolders.")
     parser.add_argument("--output", "-o", default="invoices.xlsx", help="Output .xlsx path (default: invoices.xlsx).")
     parser.add_argument("--report", "-r", help="Optional JSON path to save extraction failure details.")
     return parser
@@ -30,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: Input directory not found: {input_dir}", file=sys.stderr)
         return 2
 
-    invoices, errors = process_folder(input_dir)
+    invoices, errors = process_folder(input_dir, recursive=args.recursive)
     out_path = Path(args.output)
     write_excel(invoices, errors, out_path)
 

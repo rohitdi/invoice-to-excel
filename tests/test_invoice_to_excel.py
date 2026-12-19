@@ -113,6 +113,29 @@ def test_cli_writes_excel_sheets_and_json_report(tmp_path: Path):
     assert report["error_count"] == 1
 
 
+def test_recursive_cli_distinguishes_invoices_in_month_folders(tmp_path):
+    root = tmp_path / "archive"
+    for folder in (root, root / "2026" / "01", root / "2026" / "02"):
+        folder.mkdir(parents=True, exist_ok=True)
+        _make_pdf(folder / "invoice.pdf", ["Invoice No: A-01", "Grand Total: 42.00"])
+    (root / "2026" / "02" / "bad.pdf").write_bytes(b"invalid PDF")
+
+    invoices, errors = process_folder(root)
+    assert [invoice.file_name for invoice in invoices] == ["invoice.pdf"]
+    assert errors == []
+
+    output = tmp_path / "archive.xlsx"
+    report = tmp_path / "errors.json"
+    assert main([str(root), "--recursive", "-o", str(output), "-r", str(report)]) == 0
+    wb = load_workbook(output)
+    assert [cell.value for cell in wb["Invoices"]["A"][1:]] == [
+        "2026/01/invoice.pdf", "2026/02/invoice.pdf", "invoice.pdf"
+    ]
+    assert wb["Errors"]["A2"].value == "2026/02/bad.pdf"
+    wb.close()
+    assert json.loads(report.read_text())["errors"][0]["file_name"] == "2026/02/bad.pdf"
+
+
 def test_cli_exit_codes_for_missing_dir_and_all_failed(tmp_path: Path):
     assert main([str(tmp_path / "missing")]) == 2
 
